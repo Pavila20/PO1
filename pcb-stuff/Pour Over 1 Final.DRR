@@ -1,0 +1,29 @@
+----------------------------------------------------------------------------------------------------------------------------------
+NCDrill File Report For: Pour Over 1 Final.PcbDoc   9/7/2026  4:07:51 PM
+----------------------------------------------------------------------------------------------------------------------------------
+
+Layer Pair : Top Layer to Bottom Layer
+ASCII Plated RoundHoles File : Pour Over 1 Final-RoundHoles-Plated.TXT
+ASCII Non-Plated RoundHoles File : Pour Over 1 Final-RoundHoles-NonPlated.TXT
+ASCII Plated SquareHoles File : Pour Over 1 Final-SquareHoles-Plated.TXT
+
+Tool       Hole Size               Hole Tolerance               Hole Type       Hole Count   Plated         Tool Travel
+----------------------------------------------------------------------------------------------------------------------------------
+T1      28mil (0.7mm)                                             Round             12        PTH        6.66inch (169.23mm)
+T2      28mil (0.711mm)                                           Round             12        PTH        13.56inch (344.51mm)
+T3      32mil (0.8mm)                                             Round             4         PTH        0.44inch (11.22mm)
+T4      35mil (0.9mm)                                             Round             24        PTH        9.78inch (248.49mm)
+T5      37mil (0.94mm)                                            Round             3         PTH        0.17inch (4.34mm)
+T6      39mil (1mm)                                               Round             58        PTH        26.76inch (679.76mm)
+T7      39mil (1mm)                                               Square            1         PTH        0.00inch (0.00mm)
+T8      43mil (1.1mm)                                             Round             2         PTH        0.20inch (5.08mm)
+T9      51mil (1.29mm)                                            Round             3         PTH        0.20inch (5.08mm)
+T10     54mil (1.38mm)                                            Round             9         PTH        1.96inch (49.79mm)
+T11     55mil (1.4mm)                                             Round             5         PTH        0.72inch (18.20mm)
+T12     59mil (1.5mm)                                             Round             6         PTH        2.45inch (62.21mm)
+T13     73mil (1.86mm)                                            Round             3         PTH        0.43inch (10.92mm)
+T14     126mil (3.2mm)                                            Round             4         NPTH       15.32inch (389.13mm)
+----------------------------------------------------------------------------------------------------------------------------------
+Totals                                                                              146
+
+Total Processing Time (hh:mm:ss) : 00:00:00

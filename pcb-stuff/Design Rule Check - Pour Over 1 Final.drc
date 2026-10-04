@@ -1,0 +1,58 @@
+Protel Design System Design Rule Check
+PCB File : C:\Users\Public\Documents\Altium\ECEN 404 Pour Over Board\Pour Over 1 Final.PcbDoc
+Date     : 9/7/2026
+Time     : 3:38:19 PM
+
+Processing Rule : Clearance Constraint (Gap=5mil) (All),(All)
+Rule Violations :0
+
+Processing Rule : Short-Circuit Constraint (Allowed=No) (All),(All)
+Rule Violations :0
+
+Processing Rule : Un-Routed Net Constraint ( (All) )
+Rule Violations :0
+
+Processing Rule : Modified Polygon (Allow modified: No), (Allow shelved: No)
+Rule Violations :0
+
+Processing Rule : Width Constraint (Min=10mil) (Max=250mil) (Preferred=10mil) (All)
+Rule Violations :0
+
+Processing Rule : Routing Topology Rule(Topology=Shortest) (All)
+Rule Violations :0
+
+Processing Rule : Power Plane Connect Rule(Relief Connect )(Expansion=20mil) (Conductor Width=10mil) (Air Gap=10mil) (Entries=4) (All)
+Rule Violations :0
+
+Processing Rule : Hole Size Constraint (Min=1mil) (Max=200mil) (All)
+Rule Violations :0
+
+Processing Rule : Hole To Hole Clearance (Gap=10mil) (All),(All)
+Rule Violations :0
+
+Processing Rule : Minimum Solder Mask Sliver (Gap=4mil) (All),(All)
+Rule Violations :0
+
+Processing Rule : Silk To Solder Mask (Clearance=2.008mil) (IsPad),(All)
+Rule Violations :0
+
+Processing Rule : Silk to Silk (Clearance=10mil) (All),(All)
+Rule Violations :0
+
+Processing Rule : Net Antennae (Tolerance=0mil) (All)
+Rule Violations :0
+
+Processing Rule : Height Constraint (Min=0mil) (Max=1000mil) (Prefered=500mil) (All)
+Rule Violations :0
+
+Waived Violations Of Rule : Net Antennae (Tolerance=0mil) (All)
+   Waived Violation between Net Antennae: Via (2620mil,1530mil) from Top Layer to Bottom Layer Waived by Adam Jackson at 9/5/2026 9:10:26 PMIntentional test point via stub; electrically connected to test point and used for probing.
+   Waived Violation between Net Antennae: Via (3095mil,1550mil) from Top Layer to Bottom Layer Waived by Adam Jackson at 9/5/2026 9:54:33 PMIntentional test point via stub; electrically connected to test point and used for probing.
+   Waived Violation between Net Antennae: Via (4005mil,4075mil) from Top Layer to Bottom Layer Waived by Adam Jackson at 9/5/2026 9:10:43 PMIntentional test point via stub; electrically connected to test point and used for probing.
+   Waived Violation between Net Antennae: Via (5735mil,4910mil) from Top Layer to Bottom Layer Waived by Adam Jackson at 9/5/2026 9:10:52 PMIntentional test point via stub; electrically connected to test point and used for probing.
+Waived Violations :4
+
+
+Violations Detected : 0
+Waived Violations : 4
+Time Elapsed        : 00:00:00
