@@ -12,6 +12,7 @@ import {
   Sun,
   Thermometer,
   Trash2,
+  Wrench,
   X,
 } from "lucide-react-native";
 import { MotiView } from "moti";
@@ -319,6 +320,27 @@ export default function HomeScreen() {
                   ]}
                 />
 
+                {/* Testing only - remove before release */}
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  onPress={() => {
+                    setMenuVisible(false);
+                    router.push("/hardware-test");
+                  }}
+                >
+                  <Wrench color={colors.text} size={20} />
+                  <Text style={[styles.menuText, { color: colors.text }]}>
+                    Hardware Testing
+                  </Text>
+                </TouchableOpacity>
+
+                <View
+                  style={[
+                    styles.menuDivider,
+                    { backgroundColor: isDark ? "#444" : "#E5E5E5" },
+                  ]}
+                />
+
                 <TouchableOpacity style={styles.menuRow} onPress={handleLogout}>
                   <LogOut color="#e72020" size={20} />
                   <Text style={[styles.menuText, { color: "#e72020" }]}>
@@ -446,7 +468,7 @@ export default function HomeScreen() {
                         <Thermometer size={18} color="#fff" />
                         <Text style={styles.statValue}>
                           {isConnected && machineData?.boilerTemp != null
-                            ? `${machineData.boilerTemp}°F`
+                            ? `${Math.round(machineData.boilerTemp)}°F`
                             : "--"}
                         </Text>
                         <Text style={styles.statLabel}>Water temp</Text>

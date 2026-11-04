@@ -5,7 +5,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import LottieView from "lottie-react-native";
 import { MotiView } from "moti";
 import { ReactNode, useEffect, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { OctagonX } from "lucide-react-native";
 import { useTheme } from "../context/ThemeContext";
 import {
   getMachineStatus,
@@ -46,7 +47,8 @@ type BrewStep =
   | "DISPENSING"
   | "DONE"
   | "ERROR_INTERRUPTED"
-  | "ERROR_INTERRUPTED_DISPENSING";
+  | "ERROR_INTERRUPTED_DISPENSING"
+  | "MACHINE_ERROR";
 
 export default function ActiveBrewScreen() {
   const router = useRouter();
@@ -162,12 +164,12 @@ export default function ActiveBrewScreen() {
         }
       }
 
-      if (machine.status === "GRIND") {
+      if (machine.status === "ERROR") {
+        console.log(" [Hardware Error] Machine reported an error state.");
+        setCurrentStep("MACHINE_ERROR");
+      } else if (machine.status === "GRIND") {
         setCurrentStep("GRINDING");
-      } else if (
-        machine.status === "USER_PROMPT" &&
-        currentStep === "GRINDING"
-      ) {
+      } else if (machine.status === "USER_PROMPT") {
         setCurrentStep("INSTRUCT_DISPENSER");
       } else if (["PUMP", "HEAT", "DISPENSE"].includes(machine.status)) {
         setCurrentStep("DISPENSING");
@@ -214,17 +216,16 @@ export default function ActiveBrewScreen() {
         console.log(" [Hardware Check] Failed: No cup present.");
         setCurrentStep("ERROR_GRINDER");
       } else {
-        // Send the recipe first so the machine knows what to grind/heat
-        // to, before telling it to actually start.
+        // No scale cup-detection step - send the recipe, then START_GRIND
+        // right away so the motor starts immediately.
         if (recipe) {
-          console.log(" [Action] Sending recipe to machine before START_GRIND.");
+          console.log(" [Action] Sending recipe to machine.");
           await sendRecipeToMachine(recipe);
         } else {
           console.log(
             " [Action] No recipe loaded yet - machine will use its own defaults.",
           );
         }
-        console.log(" [Hardware Check] Passed. Sending START_GRIND command.");
         await sendMachineCommand("START_GRIND");
         setCurrentStep("GRINDING");
       }
@@ -253,6 +254,24 @@ export default function ActiveBrewScreen() {
 
   const handleFinish = () => {
     router.replace("/(tabs)/home");
+  };
+
+  const handleEmergencyStop = () => {
+    Alert.alert(
+      "Emergency Stop",
+      "This immediately shuts off the motor, pumps, heater, and solenoid.",
+      [
+        { text: "Continue Grinding", style: "cancel" },
+        {
+          text: "Cancel Coffee",
+          style: "destructive",
+          onPress: async () => {
+            await sendMachineCommand("EMERGENCY_STOP");
+            router.replace("/(tabs)/home");
+          },
+        },
+      ],
+    );
   };
 
   const handleQA = () => {
@@ -312,12 +331,13 @@ export default function ActiveBrewScreen() {
     title: string,
     subtitle: string,
     onContinue: () => void,
+    buttonLabel = "Continue to Brew",
   ) =>
     renderCard(
       icon,
       title,
       subtitle,
-      <GradientButton label="Continue to Brew" onPress={onContinue} />,
+      <GradientButton label={buttonLabel} onPress={onContinue} />,
     );
 
   const renderError = (
@@ -372,7 +392,25 @@ export default function ActiveBrewScreen() {
     );
 
   return (
-    <ScreenShell title="Brewing">
+    <ScreenShell
+      title="Brewing"
+      right={
+        !isDisconnected &&
+        currentStep !== "DONE" &&
+        currentStep !== "MACHINE_ERROR" ? (
+          <TouchableOpacity
+            onPress={handleEmergencyStop}
+            activeOpacity={0.8}
+            style={[
+              styles.stopButton,
+              { backgroundColor: glass.surface, borderColor: errorColor },
+            ]}
+          >
+            <OctagonX size={22} color={errorColor} />
+          </TouchableOpacity>
+        ) : undefined
+      }
+    >
       {/* Which recipe is being brewed */}
       <View style={styles.recipeChipRow}>
         <View style={[styles.recipeChip, cardStyle]}>
@@ -483,6 +521,21 @@ export default function ActiveBrewScreen() {
                 },
               )}
 
+            {currentStep === "MACHINE_ERROR" &&
+              renderError(
+                <MachineIcon size={110} />,
+                "Machine Error",
+                "The machine reported a problem. Check it over, then try again.",
+                async () => {
+                  console.log(
+                    " [Action] User acknowledged machine error. Clearing and restarting...",
+                  );
+                  await sendMachineCommand("CLEAR_ERROR");
+                  setHasBeenInterrupted(true);
+                  setCurrentStep("INSTRUCT_GRINDER");
+                },
+              )}
+
             {currentStep === "DONE" &&
               renderCard(
                 <LottieView
@@ -521,6 +574,14 @@ export default function ActiveBrewScreen() {
 }
 
 const styles = StyleSheet.create({
+  stopButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   recipeChipRow: { alignItems: "center", marginTop: 2 },
   recipeChip: {
     flexDirection: "row",

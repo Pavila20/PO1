@@ -82,6 +82,23 @@ async function doConnect(): Promise<boolean> {
 
   if (!(await waitForPoweredOn(bleManager))) return false;
 
+  // After a JS reload (Metro "iOS Bundled ..."), iOS keeps the old native
+  // link to the machine open. The machine thinks it's still connected and
+  // stops advertising, so a scan alone never finds it again - adopt the
+  // existing link first.
+  try {
+    const alreadyConnected = await bleManager.connectedDevices([SERVICE_UUID]);
+    const existing = alreadyConnected.find(
+      (d) => d.name === DEVICE_NAME || d.localName === DEVICE_NAME,
+    ) ?? alreadyConnected[0];
+    if (existing) {
+      console.log("[BLE] reusing existing connection", existing.id);
+      if (await attachDevice(existing)) return true;
+    }
+  } catch (e: any) {
+    console.warn("[BLE] connectedDevices check failed:", e?.message);
+  }
+
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       console.warn("[BLE] scan timed out, no device found");
@@ -108,71 +125,75 @@ async function doConnect(): Promise<boolean> {
           console.log("[BLE] found", device.id, device.name, device.localName);
           clearTimeout(timeout);
           bleManager.stopDeviceScan();
-
-          try {
-            const connected = await device.connect();
-            await connected.discoverAllServicesAndCharacteristics();
-            connectedDevice = connected;
-
-            // Read the current value immediately rather than waiting for
-            // the next periodic notify (up to 2s away) - otherwise the
-            // very first getMachineStatusBle() call right after connecting
-            // can return null even though the connection succeeded, which
-            // would wrongly show "machine not found" on the setup screen.
-            try {
-              const initial = await connected.readCharacteristicForService(
-                SERVICE_UUID,
-                STATUS_CHAR_UUID,
-              );
-              if (initial.value) {
-                const json = Buffer.from(initial.value, "base64").toString(
-                  "utf8",
-                );
-                latestStatus = JSON.parse(json);
-              }
-            } catch {
-              // fall through - the notify subscription below will still
-              // populate latestStatus shortly
-            }
-
-            connected.monitorCharacteristicForService(
-              SERVICE_UUID,
-              STATUS_CHAR_UUID,
-              (charError, characteristic) => {
-                if (charError || !characteristic?.value) return;
-                try {
-                  const json = Buffer.from(
-                    characteristic.value,
-                    "base64",
-                  ).toString("utf8");
-                  latestStatus = JSON.parse(json);
-                } catch {
-                  // ignore malformed status packets
-                }
-              },
-            );
-
-            connected.onDisconnected(() => {
-              connectedDevice = null;
-              latestStatus = null;
-              // Machine was unplugged / went out of range: start looking for
-              // it again right away so it re-pairs as soon as it's back.
-              if (!userDisconnected) {
-                setTimeout(() => {
-                  connectToMachineBle();
-                }, 500);
-              }
-            });
-
-            resolve(true);
-          } catch (e: any) {
-            console.warn("[BLE] connect failed:", e?.message, e?.errorCode);
-            resolve(false);
-          }
+          resolve(await attachDevice(device));
         }
       },
     );
   });
+}
+
+// Connects (no-op if already linked), discovers services, and wires up the
+// status notifications + auto-reconnect.
+async function attachDevice(device: Device): Promise<boolean> {
+  try {
+    const connected = (await device.isConnected())
+      ? device
+      : await device.connect();
+    await connected.discoverAllServicesAndCharacteristics();
+    connectedDevice = connected;
+
+    // Read the current value immediately rather than waiting for
+    // the next periodic notify (up to 2s away) - otherwise the
+    // very first getMachineStatusBle() call right after connecting
+    // can return null even though the connection succeeded, which
+    // would wrongly show "machine not found" on the setup screen.
+    try {
+      const initial = await connected.readCharacteristicForService(
+        SERVICE_UUID,
+        STATUS_CHAR_UUID,
+      );
+      if (initial.value) {
+        const json = Buffer.from(initial.value, "base64").toString("utf8");
+        latestStatus = JSON.parse(json);
+      }
+    } catch {
+      // fall through - the notify subscription below will still
+      // populate latestStatus shortly
+    }
+
+    connected.monitorCharacteristicForService(
+      SERVICE_UUID,
+      STATUS_CHAR_UUID,
+      (charError, characteristic) => {
+        if (charError || !characteristic?.value) return;
+        try {
+          const json = Buffer.from(characteristic.value, "base64").toString(
+            "utf8",
+          );
+          latestStatus = JSON.parse(json);
+        } catch {
+          // ignore malformed status packets
+        }
+      },
+    );
+
+    connected.onDisconnected(() => {
+      connectedDevice = null;
+      latestStatus = null;
+      // Machine was unplugged / went out of range: start looking for
+      // it again right away so it re-pairs as soon as it's back.
+      if (!userDisconnected) {
+        setTimeout(() => {
+          connectToMachineBle();
+        }, 500);
+      }
+    });
+
+    return true;
+  } catch (e: any) {
+    console.warn("[BLE] connect failed:", e?.message, e?.errorCode);
+    return false;
+  }
 }
 
 export async function getMachineStatusBle() {
@@ -183,23 +204,37 @@ export async function getMachineStatusBle() {
   return latestStatus;
 }
 
+const COMMAND_WRITE_ATTEMPTS = 3;
+const COMMAND_RETRY_DELAY_MS = 250;
+
 export async function sendMachineCommandBle(command: string) {
   if (!connectedDevice) {
     const connected = await connectToMachineBle();
     if (!connected) return { success: false };
   }
 
-  try {
-    const base64Value = Buffer.from(command, "utf8").toString("base64");
-    await connectedDevice!.writeCharacteristicWithResponseForService(
-      SERVICE_UUID,
-      COMMAND_CHAR_UUID,
-      base64Value,
-    );
-    return { success: true };
-  } catch {
-    return { success: false };
+  const base64Value = Buffer.from(command, "utf8").toString("base64");
+
+  for (let attempt = 1; attempt <= COMMAND_WRITE_ATTEMPTS; attempt++) {
+    try {
+      await connectedDevice!.writeCharacteristicWithResponseForService(
+        SERVICE_UUID,
+        COMMAND_CHAR_UUID,
+        base64Value,
+      );
+      return { success: true };
+    } catch (e: any) {
+      console.warn(
+        `[BLE] write "${command}" failed (attempt ${attempt}/${COMMAND_WRITE_ATTEMPTS}):`,
+        e?.message,
+      );
+      if (attempt < COMMAND_WRITE_ATTEMPTS) {
+        await new Promise((r) => setTimeout(r, COMMAND_RETRY_DELAY_MS));
+      }
+    }
   }
+
+  return { success: false };
 }
 
 export function disconnectMachineBle() {

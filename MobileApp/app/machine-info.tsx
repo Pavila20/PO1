@@ -208,7 +208,10 @@ export default function MachineInfoScreen() {
                 </View>
                 <View style={styles.taskText}>
                   <Text style={[styles.taskTitle, { color: colors.text }]}>
-                    {machineData?.boilerTemp ?? "--"}°F
+                    {machineData?.boilerTemp != null
+                      ? Math.round(machineData.boilerTemp)
+                      : "--"}
+                    °F
                   </Text>
                   <Text style={[styles.taskSubtitle, { color: colors.subtext }]}>
                     water temp
