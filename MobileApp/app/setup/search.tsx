@@ -2,7 +2,7 @@
 
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { getMachineStatus } from "../../src/backend/api/machine"; // Import our API
+import { getMachineStatus } from "../../src/backend/api/machine";
 import { GradientButton } from "../../src/components/auth/AuthControls";
 import MachineHero, { HeroMode } from "../../src/components/setup/MachineHero";
 import SetupScreen from "../../src/components/setup/SetupScreen";

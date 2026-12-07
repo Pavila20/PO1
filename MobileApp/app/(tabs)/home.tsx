@@ -8,7 +8,7 @@ import {
   Coffee,
   LogOut,
   Moon,
-  Plus,
+  Settings,
   Sun,
   Thermometer,
   Trash2,
@@ -51,6 +51,7 @@ import { AVATARS, Avatar } from "../../src/components/icons/AnimalAvatars";
 import HeartCupIcon from "../../src/components/HeartCupIcon";
 import RecipeIcon from "../../src/components/icons/RecipeIcon";
 import { getMachineStatus } from "../../src/backend/api/machine";
+import { formatTempC } from "../../src/utils/temperature";
 import { getSessionUser, signOutLocal } from "../../src/backend/auth/session";
 
 import {
@@ -130,7 +131,10 @@ export default function HomeScreen() {
         setIsPaired(paired === "true");
 
         const pref = await AsyncStorage.getItem("user_coffee_pref");
-        if (pref) setCoffeePref(pref);
+        // Taste is 1-15 (older Q&A versions could save up to 20)
+        if (pref && !isNaN(parseInt(pref, 10))) {
+          setCoffeePref(String(Math.max(1, Math.min(15, parseInt(pref, 10)))));
+        }
 
         try {
           const user = await getSessionUser();
@@ -320,6 +324,26 @@ export default function HomeScreen() {
                   ]}
                 />
 
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  onPress={() => {
+                    setMenuVisible(false);
+                    router.push("/(tabs)/settings");
+                  }}
+                >
+                  <Settings color={colors.text} size={20} />
+                  <Text style={[styles.menuText, { color: colors.text }]}>
+                    Settings
+                  </Text>
+                </TouchableOpacity>
+
+                <View
+                  style={[
+                    styles.menuDivider,
+                    { backgroundColor: isDark ? "#444" : "#E5E5E5" },
+                  ]}
+                />
+
                 {/* Testing only - remove before release */}
                 <TouchableOpacity
                   style={styles.menuRow}
@@ -468,7 +492,7 @@ export default function HomeScreen() {
                         <Thermometer size={18} color="#fff" />
                         <Text style={styles.statValue}>
                           {isConnected && machineData?.boilerTemp != null
-                            ? `${Math.round(machineData.boilerTemp)}°F`
+                            ? formatTempC(machineData.boilerTemp)
                             : "--"}
                         </Text>
                         <Text style={styles.statLabel}>Water temp</Text>
@@ -505,7 +529,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </MotiView>
 
-            {isPaired && savedRecipes.length > 0 && (
+            {isPaired && (
               <MotiView
                 from={{ opacity: 0, translateY: 12 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -513,17 +537,9 @@ export default function HomeScreen() {
               >
                 <TouchableOpacity
                   activeOpacity={0.9}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/coffee-details",
-                      params: {
-                        name: savedRecipes[0].name,
-                        strength: "Custom",
-                        isCustom: "true",
-                        recipeId: savedRecipes[0].profileId,
-                      },
-                    })
-                  }
+                  // Learning brew: Taste screen first (creates the cup the
+                  // first time, or keeps / restarts it), then the Q&A at the end.
+                  onPress={() => router.push("/create-recipe")}
                 >
                   <LinearGradient
                     colors={[pop, accent]}
@@ -532,9 +548,7 @@ export default function HomeScreen() {
                     style={[styles.brewCta, SoftShadow]}
                   >
                     <Coffee size={20} color="#fff" />
-                    <Text style={styles.brewCtaText}>
-                      Brew {savedRecipes[0].name}
-                    </Text>
+                    <Text style={styles.brewCtaText}>Brew My Perfect Cup</Text>
                   </LinearGradient>
                 </TouchableOpacity>
               </MotiView>
@@ -560,14 +574,6 @@ export default function HomeScreen() {
                       </Text>
                     </View>
                   )}
-                  {savedRecipes.length > 0 && (
-                    <TouchableOpacity
-                      style={[styles.addButton, { backgroundColor: accent }]}
-                      onPress={() => router.push("/create-recipe")}
-                    >
-                      <Plus size={16} color="#fff" />
-                    </TouchableOpacity>
-                  )}
                 </View>
               </View>
 
@@ -578,7 +584,8 @@ export default function HomeScreen() {
                     animate={{ opacity: 1, translateY: 0 }}
                     transition={{ ...Motion.spring, delay: 150 }}
                   >
-                    <TouchableOpacity
+                    {/* Info only - the cup is created from Brew My Perfect Cup */}
+                    <View
                       style={[
                         styles.primaryBtn,
                         {
@@ -588,8 +595,6 @@ export default function HomeScreen() {
                           ...SoftShadow,
                         },
                       ]}
-                      onPress={() => router.push("/create-recipe")}
-                      activeOpacity={0.8}
                     >
                       <View style={{ marginBottom: 12 }}>
                         <HeartCupIcon width={92} />
@@ -602,7 +607,7 @@ export default function HomeScreen() {
                           marginBottom: 4,
                         }}
                       >
-                        Make your first cup
+                        No cup yet
                       </Text>
                       <Text
                         style={{
@@ -611,9 +616,11 @@ export default function HomeScreen() {
                           textAlign: "center",
                         }}
                       >
-                        Set your taste, and it learns what you like
+                        {isPaired
+                          ? "Tap Brew My Perfect Cup to set your taste - it learns what you like"
+                          : "Pair your machine, then tap Brew My Perfect Cup to set your taste"}
                       </Text>
-                    </TouchableOpacity>
+                    </View>
                   </MotiView>
                 ) : (
                   savedRecipes.map((recipe, index) => (
@@ -649,6 +656,8 @@ export default function HomeScreen() {
                                 strength: "Custom",
                                 isCustom: "true",
                                 recipeId: recipe.profileId,
+                                // Saved setpoints only - no Q&A, setpoints never change
+                                mode: "setpoints",
                               },
                             })
                           }
@@ -672,7 +681,7 @@ export default function HomeScreen() {
                                   { color: colors.subtext },
                                 ]}
                               >
-                                Temp: {recipe.targetTemp}°F • Grind:{" "}
+                                Temp: {formatTempC(recipe.targetTemp)} • Grind:{" "}
                                 {recipe.grindSize} • Beans:{" "}
                                 {recipe.coffeeWeight || 20}g
                               </Text>
@@ -722,7 +731,7 @@ export default function HomeScreen() {
                     const brewName = profile ? profile.name : "Custom Brew";
 
                     const paramsText = profile
-                      ? `${profile.targetTemp}°F • ${profile.coffeeWeight || 20}g • ${profile.waterVolume}ml`
+                      ? `${formatTempC(profile.targetTemp)} • ${profile.coffeeWeight || 20}g • ${profile.waterVolume}ml`
                       : "Custom Parameters";
 
                     const dateStr = new Date(
@@ -1033,13 +1042,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-  },
-  addButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
   },
   recipeList: { gap: 10 },
   recipeCard: { borderRadius: Radii.md, padding: 16, borderWidth: 1 },

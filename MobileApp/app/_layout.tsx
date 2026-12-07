@@ -8,7 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { ThemeProvider } from "../context/ThemeContext";
 import "../src/polyfills/crypto";
 
-// Keep the native splash screen visible while we load the Lottie component
+// Keep the native splash screen visible until the Lottie splash is ready
 SplashScreen.preventAutoHideAsync();
 
 WebBrowser.maybeCompleteAuthSession();
@@ -51,7 +51,7 @@ export default function RootLayout() {
         <LottieView
           autoPlay
           loop={false}
-          source={require("../assets/lottie/coffee-splash.json")} // Update this path to your Lottie file
+          source={require("../assets/lottie/coffee-splash.json")}
           onAnimationFinish={() => setAnimationFinished(true)}
           style={styles.lottie}
           onLayout={async () => {
@@ -74,13 +74,12 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: "#ffffff", // Make sure this matches the backgroundColor in your app.json splash screen config
+    backgroundColor: "#ffffff", // Matches the splash backgroundColor in app.json
     alignItems: "center",
     justifyContent: "center",
   },
   lottie: {
     width: "100%",
     height: "100%",
-    // Use scale or absolute positioning here if you want it to fill the entire screen
   },
 });

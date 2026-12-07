@@ -92,6 +92,18 @@ export default function HardwareTestScreen() {
 
   const connected = status !== null;
   const ready = connected && status.ready;
+  const machineError = connected && status.status === "ERROR";
+
+  const confirmMachineFixed = () => {
+    Alert.alert(
+      "Machine Fixed?",
+      "This clears the machine error so you can brew again. Only tap it once the problem is fixed.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Machine Fixed", onPress: () => send("CLEAR_ERROR") },
+      ],
+    );
+  };
   const activeOutputs = connected
     ? OUTPUTS.filter((o) => (status.act ?? 0) & o.bit).map((o) => o.label)
     : [];
@@ -172,7 +184,9 @@ export default function HardwareTestScreen() {
                   ? "Connected - starting sensors..."
                   : status.test
                     ? `Running: ${status.test} (${status.el ?? 0}s)`
-                    : "Ready - nothing running"}
+                    : machineError
+                      ? "Machine error - tests still work"
+                      : "Ready - nothing running"}
             </Text>
             {connected && status.msg ? (
               <Text style={[styles.cardHint, { color: colors.subtext }]}>
@@ -192,6 +206,23 @@ export default function HardwareTestScreen() {
             </Text>
           </View>
 
+          {machineError && (
+            <View style={styles.errorCard}>
+              <Text style={styles.errorTitle}>Machine Error</Text>
+              <Text style={styles.errorText}>
+                The last brew stopped with an error. The tests below still work, so you
+                can check each part. When it's fixed, tap Machine Fixed to clear the
+                error and brew again.
+              </Text>
+              <TouchableOpacity
+                style={styles.fixedBtn}
+                onPress={confirmMachineFixed}
+              >
+                <Text style={styles.fixedBtnText}>MACHINE FIXED</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <TouchableOpacity
             style={styles.stopBtn}
             onPress={() => send("STOP_TEST")}
@@ -201,7 +232,7 @@ export default function HardwareTestScreen() {
 
           {section(
             "Grinder Only",
-            "Runs the motor, flipping direction every 5 s. Max 60 s.",
+            "Runs the motor, flipping direction every 10 s. Max 60 s.",
             <>
               {input(grinderSeconds, setGrinderSeconds, "seconds")}
               {button("Run Grinder", () =>
@@ -338,6 +369,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   stopBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  errorCard: {
+    borderRadius: 16,
+    padding: 16,
+    gap: 10,
+    borderWidth: 2,
+    borderColor: "#FF3B30",
+    backgroundColor: "rgba(255,59,48,0.08)",
+  },
+  errorTitle: { color: "#FF3B30", fontSize: 16, fontWeight: "800" },
+  errorText: { color: "#FF3B30", fontSize: 13 },
+  fixedBtn: {
+    backgroundColor: "#34C759",
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  fixedBtnText: { color: "#fff", fontWeight: "800", fontSize: 16 },
   log: {
     backgroundColor: "#1e1e1e",
     borderRadius: 12,

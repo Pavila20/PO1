@@ -36,8 +36,13 @@ export async function signInWithGoogle() {
     `code_challenge=${codeChallenge}&` +
     `code_challenge_method=S256`;
 
-const result = await WebBrowser.openAuthSessionAsync(authUrl, REDIRECT_URI);
-console.log("AUTH RESULT:", result);
+  // Private browser session: no cookies from earlier logins, so Google asks
+  // which account to use instead of silently reusing the last one.
+  // (iOS honours this fully; on Android Chrome may still remember the account.)
+  const result = await WebBrowser.openAuthSessionAsync(authUrl, REDIRECT_URI, {
+    preferEphemeralSession: true,
+  });
+  console.log("AUTH RESULT:", result.type);
 
 
   if (result.type !== "success") throw new Error("Login cancelled/failed");
@@ -76,6 +81,23 @@ async function exchangeCodeForTokens(code: string) {
   if (!res.ok) throw new Error(`Token exchange failed (${res.status}): ${text}`);
 
   const tokens = JSON.parse(text);
+
+  // Shows which Cognito user this Google login really came back as.
+  // "Google_..." = the Google account; an email/uuid username = a
+  // password account (Cognito linked the Google login to it).
+  try {
+    const payload = JSON.parse(
+      Buffer.from(tokens.id_token.split(".")[1], "base64").toString("utf8"),
+    );
+    console.log(
+      "[GOOGLE LOGIN] Signed in as:",
+      payload.email,
+      "| username:",
+      payload["cognito:username"],
+      "| linked identities:",
+      payload.identities ? payload.identities.map((i: any) => i.providerName) : "none",
+    );
+  } catch {}
 
   if (tokens.id_token) await SecureStore.setItemAsync("id_token", tokens.id_token);
   if (tokens.access_token) await SecureStore.setItemAsync("access_token", tokens.access_token);

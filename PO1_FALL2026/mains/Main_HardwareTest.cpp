@@ -49,7 +49,7 @@
 #define SOLENOID_PIN      35
 #define PUMP_1_PIN        36
 #define PUMP_2_PIN        37
-#define TEMP_SENSOR_PIN   38
+#define TEMP_SENSOR_PIN   21
 
 //======================================================================================
 // SAFETY LIMITS
@@ -308,6 +308,10 @@ void StartSensors() {
   TempSensor.begin();
   TempSensor.setWaitForConversion(false); // don't block loop() ~750 ms per read
   TempSensor.requestTemperatures();
+  // TEMPORARY diagnostic - 0 means nothing answered on the OneWire bus
+  // (wiring or the 4.7k pull-up resistor).
+  Serial.println("[TEMP] Sensors found on GPIO " + String(TEMP_SENSOR_PIN) + ": " +
+                 String(TempSensor.getDeviceCount()));
 
   LoadCellBeans_1.begin(DOUT_1, CLK_1);
   LoadCellBeans_2.begin(DOUT_2, CLK_2);
@@ -335,6 +339,17 @@ void UpdateSensors() {
     LastTempRead = millis();
     CurrentTemperature = TempSensor.getTempCByIndex(0);
     TempSensor.requestTemperatures();
+
+    // TEMPORARY diagnostic - live reading every 2 s while no test runs.
+    static unsigned long lastTempPrint = 0;
+    if (CurrentTest == NONE && millis() - lastTempPrint >= 2000) {
+      lastTempPrint = millis();
+      if (CurrentTemperature == DEVICE_DISCONNECTED_C) {
+        Serial.println("[TEMP] No sensor reading (disconnected)");
+      } else {
+        Serial.println("[TEMP] " + String(CurrentTemperature, 1) + " C");
+      }
+    }
   }
 }
 
@@ -432,6 +447,7 @@ void HandleCommand(const String &value) {
     digitalWrite(SOLENOID_PIN, HIGH);
   } else if (cmd == "TEST_HEATER") {
     if (CurrentTemperature == DEVICE_DISCONNECTED_C) {
+      Serial.println("[HEATER] Not started - temp sensor not found");
       StopTest("Temp sensor not found");
       return;
     }
@@ -522,6 +538,12 @@ void RunTest() {
         StopTest("Heater timeout");
         return;
       }
+      static unsigned long lastHeaterPrint = 0;
+      if (millis() - lastHeaterPrint >= 1000) {
+        lastHeaterPrint = millis();
+        Serial.println("[HEATER] ON | " + String(CurrentTemperature, 1) + " C / target " +
+                       String(TestTargetTempC, 0) + " C | " + String(elapsed / 1000) + " s");
+      }
       return;
   }
 }
@@ -534,7 +556,6 @@ void setup() {
   // supply can't handle the radio's startup current spike). Disabling the
   // detector lets it boot for bench testing; fix the power supply and
   // remove this before the real build.
-  WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
 
   Serial.begin(115200);
 

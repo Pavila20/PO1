@@ -5,10 +5,8 @@
 // need to know which transport is active - see setConnectionType in
 // machine.ts.
 //
-// Validated against PO1_Hardware_BLE_Test/src/main.cpp. The teammates'
-// real machine firmware (esp32-s3_po1_environment/) hasn't settled on a
-// communication protocol yet, so this UUID/shape may need to change once
-// it does.
+// Matches the BLE service in PO1_FALL2026/src/Main.cpp (Nordic UART-style
+// UUIDs, JSON status notifications, text/JSON command writes).
 
 import { Buffer } from "buffer";
 import { BleManager, type Device } from "react-native-ble-plx";

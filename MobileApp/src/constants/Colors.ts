@@ -9,7 +9,7 @@ export const Colors = {
     text: "#5A3A30", // Deep mocha
     subtext: "#946656", // Mocha
 
-    // --- NEW: Specific Text Colors for Cards ---
+    // Card text colors
     // In Light Mode, cards are white, so text must be dark
     cardHeader: "#5A3A30",
     cardSubtext: "#946656",
@@ -47,7 +47,7 @@ export const Colors = {
     text: "#FFD6E9", // Blush
     subtext: "#E1B09C", // Latte
 
-    // --- NEW: Specific Text Colors for Cards ---
+    // Card text colors
     // In Dark Mode, cards are Mocha, so text must be White
     cardHeader: "#FFFFFF",
     cardSubtext: "rgba(255, 255, 255, 0.8)",

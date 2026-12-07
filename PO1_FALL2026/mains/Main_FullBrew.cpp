@@ -14,15 +14,8 @@
  *   - Do not connect 120V AC directly to ESP32 GPIO pins
  */
 
-/* TO DO:
-    - Pin Config
-    - State Machines
-    - Update Logic
-    - Actuator Control
-    - Wifi/App Communication
-    - Timing & Safety
-    - Sensor Reading Loop
-*/
+
+
 
 //======================================================================================
 // LIBRARY INCLUDES
@@ -42,8 +35,8 @@
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
-// USE THIS OR REST API??
-// You'll need to add these libraries to your includes at the top:
+// Unused Wi-Fi/WebSocket option (the machine uses BLE)
+// Libraries it would need:
 // #include <WebServer.h>
 // #include <WebSocketsServer.h>
 
@@ -51,22 +44,33 @@
 // GPIO PIN CONFIGURATION
 //======================================================================================
 
-// CONTROL PINS                 !!!!FIX PINS!!!!
+// CONTROL PINS
 #define MOTOR_PWM_PIN   16
 #define MOTOR_DIR_PIN    15
 #define PUMP_1_PIN       36
 #define PUMP_2_PIN       37
-#define HEATER_PIN       17  // SSR
+#define HEATER_PIN       17 // SSR
 #define SOLENOID_PIN     35
 
 // SENSOR PINS
-#define TEMP_SENSOR_PIN 38
+#define TEMP_SENSOR_PIN 21
 #define FLOW_SENSOR_PIN_1 6
 #define FLOW_SENSOR_PIN_2 7
 #define DOUT_1          18
 #define CLK_1           8
 #define DOUT_2          19
 #define CLK_2           20
+
+// Where the brew stops, for testing one step at a time. The machine goes back
+// to IDLE and the app shows DONE.
+//   1 = after GRIND (tapping Continue ends the brew - no pumps, no heater)
+//   2 = after the boiler fill (Pump 1 + Flow 1) - no heater
+//   0 = full brew
+#define TEST_STOP_AFTER 0
+
+// TEMPORARY - caps the heater target (°C) for testing, whatever the recipe
+// asks for. Set to 0 to use the recipe's temperature.
+#define TEST_MAX_WATER_TEMP_C 45
 
 // CONFIGURE UNUSED PINS TO INTEGRATED RESISTORS
 
@@ -171,7 +175,7 @@ const unsigned long FLOW_STOP_TIMEOUT_MS = 3000;  // Allowed time with no new fl
 // APP COMMUNICATION
 struct RecipeData {
     unsigned int TargetBeanWeight  =  25;  // grams
-    unsigned int TargetWaterTemp   =  35;   // °C
+    unsigned int TargetWaterTemp   =  24;   // °C
     unsigned int TargetWaterWeight = 150; // mL
     unsigned int TargetFlowRate;    // mL/sec
 };
@@ -196,12 +200,12 @@ struct SystemStatus {
 SystemStatus StatusToSend;
 
 // WiFi Configuration
-const char* WIFI_SSID     = "";        // Fill in your WiFi SSID
-const char* WIFI_PASSWORD = "";    // Fill in your WiFi password
+const char* WIFI_SSID     = "";
+const char* WIFI_PASSWORD = "";
 const int SERVER_PORT     = 80;
 
-// USE THIS OR REST API??
-// You'll need to add these libraries to your includes at the top:
+// Unused Wi-Fi/WebSocket option (the machine uses BLE)
+// Libraries it would need:
 // #include <WebServer.h>
 // #include <WebSocketsServer.h>
 // #include <ArduinoJson.h>
@@ -298,7 +302,7 @@ float CalculateFlowRate() {
 // STATE MACHINE LOGIC
 //======================================================================================
 
-enum MachineStates{ // !!!!WRITE COMMENTS!!!!
+enum MachineStates{
     IDLE,           // Initialization State, machine will start and finish here.
     GRIND,          // Grind beans to target weight, monitor for motor stall and weight reached
     USER_PROMPT,    // Prompt user to move container, monitor for acknowledgment and timeout
@@ -512,6 +516,14 @@ void HandleIDLE(){
         CurrentRecipe.TargetFlowRate = flow_rate;
         RecipeReceived = false;
 
+#if TEST_MAX_WATER_TEMP_C > 0
+        if (CurrentRecipe.TargetWaterTemp > TEST_MAX_WATER_TEMP_C) {
+            CurrentRecipe.TargetWaterTemp = TEST_MAX_WATER_TEMP_C;
+            Serial.println("[IDLE] TEST: heater target capped at " +
+                           String(TEST_MAX_WATER_TEMP_C) + " C");
+        }
+#endif
+
         Serial.println("[IDLE] Recipe received, moving to GRIND");
         CurrentState = GRIND;
         StateStartTime = millis();
@@ -665,6 +677,29 @@ void HandleGRIND(){
 }
 
 void HandleUSER_PROMPT(){
+#if TEST_STOP_AFTER == 1
+    // Grind is done - wait for the app's Continue, then go back to IDLE
+    // (the app shows DONE). No pumps, no heater.
+    if (StateFlags.GENERAL_Initialized == false){
+        Serial.println("[TEST_STOP_AFTER] Grind done. Tap Continue in the app to finish.");
+        StateStartTime = millis();
+        StateFlags.GENERAL_Initialized = true;
+    }
+    if (UserAcknowledgmentReceived) {
+        UserAcknowledgmentReceived = false;
+        Serial.println("[TEST_STOP_AFTER] Finished - back to IDLE, water side skipped.");
+        CurrentState = IDLE;
+        StateStartTime = millis();
+        memset(&StateFlags, 0, sizeof(StateFlags));
+    } else if (millis() - StateStartTime > 120000) {
+        Serial.println("[TEST_STOP_AFTER] TIMEOUT waiting for Continue");
+        CurrentState = ERROR;
+        StateStartTime = millis();
+        memset(&StateFlags, 0, sizeof(StateFlags));
+    }
+    return;
+#endif
+
     if (StateFlags.GENERAL_Initialized == false){ // First run this state
         pinMode(PUMP_1_PIN, OUTPUT);
 
@@ -720,13 +755,14 @@ void HandleUSER_PROMPT(){
     // PHASE 2: Pump until target water weight reached
     UpdateFlowPulseWatchdog();
 
-    // Measure flow rate and accumulate water weight (one-second average).
+    // Water accumulated since pump started - updated every loop so the
+    // target check below stops the pump right away (at ~60 mL/s, checking
+    // once a second overshot by up to 60 mL).
+    CurrentWeightWater = (float)ReadFlowPulseCount() / FLOW_SENSOR_CALIBRATION;
+
+    // Measure flow rate (one-second average).
     if (FlowSampleDue()) {
         CurrentFlowRate = CalculateFlowRate();
-
-        // Calculate water accumulated since pump started
-        // Volume = (pulses / calibration_factor)
-        CurrentWeightWater = (float)ReadFlowPulseCount() / FLOW_SENSOR_CALIBRATION;
 
         Serial.print("[USER_PROMPT] Flow Rate: ");
         Serial.print(CurrentFlowRate);
@@ -759,6 +795,10 @@ void HandleUSER_PROMPT(){
     // Check if target water weight reached
     if (CurrentWeightWater >= CurrentRecipe.TargetWaterWeight){
         Serial.println("[USER_PROMPT] Target water weight reached!");
+        // Pulse total for calibrating: measure the real mL in the container,
+        // then FLOW_SENSOR_CALIBRATION = pulses / real mL.
+        Serial.println("[USER_PROMPT] Flow pulses: " + String(ReadFlowPulseCount()) +
+                       " (" + String(CurrentWeightWater, 1) + " mL at the current calibration)");
         Serial.println("[USER_PROMPT] Pump turned OFF");
         Serial.println("[USER_PROMPT] State transitioning to HEAT");
 
@@ -767,6 +807,14 @@ void HandleUSER_PROMPT(){
         noInterrupts();
         FlowPulseCount = 0;
         interrupts();
+
+#if TEST_STOP_AFTER == 2
+        Serial.println("[TEST_STOP_AFTER] Boiler fill done - back to IDLE, heater skipped.");
+        CurrentState = IDLE;
+        StateStartTime = millis();
+        memset(&StateFlags, 0, sizeof(StateFlags));
+        return;
+#endif
 
         CurrentState = HEAT;
         StateStartTime = millis();
@@ -1149,12 +1197,6 @@ void HandleERROR(){
 //======================================================================================
 
 void setup() {
-    // TEMPORARY - the PCB browns out and resets when BLE starts (power
-    // supply can't handle the radio's startup current spike). Disabling the
-    // detector lets it boot for bench testing; fix the power supply and
-    // remove this before the real build.
-    WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
-
     Serial.begin(115200);
     TempSensor.begin();
     pinMode(HEATER_PIN, OUTPUT);

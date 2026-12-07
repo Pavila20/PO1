@@ -13,6 +13,7 @@ import {
   sendMachineCommand,
   sendRecipeToMachine,
 } from "../src/backend/api/machine";
+import { formatTempC } from "../src/utils/temperature";
 import { getUserProfiles } from "../src/backend/api/database";
 import { getSessionUser } from "../src/backend/auth/session";
 import { PourProfile } from "../src/models/types";
@@ -53,7 +54,10 @@ type BrewStep =
 export default function ActiveBrewScreen() {
   const router = useRouter();
   const { colors, theme } = useTheme();
-  const { name, strength, isCustom, recipeId } = useLocalSearchParams();
+  const { name, strength, isCustom, recipeId, mode } = useLocalSearchParams();
+  // "learn" = Brew My Perfect Cup (ends with the Q&A that adjusts the
+  // setpoints); anything else = the recipe card (saved setpoints, no Q&A).
+  const isLearningBrew = mode === "learn";
 
   const isDark = theme === "dark";
 
@@ -62,6 +66,13 @@ export default function ActiveBrewScreen() {
 
   const [isDisconnected, setIsDisconnected] = useState(false);
   const [hasBeenInterrupted, setHasBeenInterrupted] = useState(false);
+
+  // Which part of the water side the machine is on while currentStep is
+  // DISPENSING - PUMP (boiler fill), HEAT, or DISPENSE (pour) - so each gets
+  // its own screen. boilerTemp is the machine's live water temp in °F
+  // (shown in °C via formatTempC).
+  const [waterPhase, setWaterPhase] = useState<"FILL" | "HEAT" | "POUR">("FILL");
+  const [boilerTemp, setBoilerTemp] = useState<number | null>(null);
 
   // The full recipe (temp/grind/weight), loaded once so it can be sent to
   // the machine ahead of START_GRIND. recipeId alone isn't enough - the
@@ -92,7 +103,7 @@ export default function ActiveBrewScreen() {
   const errorColor = "#E5738A";
   const trackBg = isDark ? "rgba(255,255,255,0.15)" : "rgba(148,102,86,0.18)";
 
-  // --- NEW: Track State Changes in Terminal ---
+  // Log each screen change
   useEffect(() => {
     console.log(`[Brew State]  Screen updated to: ${currentStep}`);
   }, [currentStep]);
@@ -172,6 +183,16 @@ export default function ActiveBrewScreen() {
       } else if (machine.status === "USER_PROMPT") {
         setCurrentStep("INSTRUCT_DISPENSER");
       } else if (["PUMP", "HEAT", "DISPENSE"].includes(machine.status)) {
+        setWaterPhase(
+          machine.status === "PUMP"
+            ? "FILL"
+            : machine.status === "HEAT"
+              ? "HEAT"
+              : "POUR",
+        );
+        setBoilerTemp(
+          typeof machine.boilerTemp === "number" ? machine.boilerTemp : null,
+        );
         setCurrentStep("DISPENSING");
       } else if (machine.status === "IDLE" && currentStep === "DISPENSING") {
         console.log(" [Brew Complete] Machine is IDLE and dispensing is done!");
@@ -189,7 +210,7 @@ export default function ActiveBrewScreen() {
     return () => clearInterval(interval);
   }, [currentStep, isDisconnected]);
 
-  // --- VISUAL PROGRESS BAR TRICK ---
+  // Progress bar animation (estimated, not measured)
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (
@@ -202,7 +223,7 @@ export default function ActiveBrewScreen() {
       }, 200);
     }
     return () => clearInterval(interval);
-  }, [currentStep, isDisconnected]);
+  }, [currentStep, waterPhase, isDisconnected]);
 
   // --- ACTION HANDLERS ---
   const handleStartGrinding = async () => {
@@ -220,7 +241,10 @@ export default function ActiveBrewScreen() {
         // right away so the motor starts immediately.
         if (recipe) {
           console.log(" [Action] Sending recipe to machine.");
-          await sendRecipeToMachine(recipe);
+          await sendRecipeToMachine(
+            recipe,
+            isLearningBrew ? "learn" : "setpoints",
+          );
         } else {
           console.log(
             " [Action] No recipe loaded yet - machine will use its own defaults.",
@@ -247,6 +271,7 @@ export default function ActiveBrewScreen() {
           " [Hardware Check] Passed. Sending START_DISPENSE command.",
         );
         await sendMachineCommand("START_DISPENSE");
+        setWaterPhase("FILL");
         setCurrentStep("DISPENSING");
       }
     }
@@ -354,7 +379,11 @@ export default function ActiveBrewScreen() {
       true,
     );
 
-  const renderProgress = (title: string, animationSource: any) =>
+  const renderProgress = (
+    title: string,
+    animationSource: any,
+    subtitle: string | null = null,
+  ) =>
     renderCard(
       <LottieView
         source={animationSource}
@@ -363,7 +392,7 @@ export default function ActiveBrewScreen() {
         style={styles.lottie}
       />,
       title,
-      null,
+      subtitle,
       <>
         <Text style={[styles.progressText, { color: pop }]}>{progress}%</Text>
         <View style={[styles.progressBarContainer, { backgroundColor: trackBg }]}>
@@ -488,6 +517,25 @@ export default function ActiveBrewScreen() {
               )}
 
             {currentStep === "DISPENSING" &&
+              waterPhase === "FILL" &&
+              renderProgress(
+                "Filling Water...",
+                require("../assets/lottie/coffee-splash.json"),
+                "Filling the boiler with fresh water.",
+              )}
+
+            {currentStep === "DISPENSING" &&
+              waterPhase === "HEAT" &&
+              renderProgress(
+                "Heating Water...",
+                require("../assets/lottie/Drip coffee.json"),
+                `${formatTempC(boilerTemp)}${
+                  recipe?.targetTemp ? ` / ${formatTempC(recipe.targetTemp)}` : ""
+                }`,
+              )}
+
+            {currentStep === "DISPENSING" &&
+              waterPhase === "POUR" &&
               renderProgress(
                 "Extracting Coffee...",
                 require("../assets/lottie/Drip coffee.json"),
@@ -522,18 +570,33 @@ export default function ActiveBrewScreen() {
               )}
 
             {currentStep === "MACHINE_ERROR" &&
-              renderError(
+              renderCard(
                 <MachineIcon size={110} />,
                 "Machine Error",
-                "The machine reported a problem. Check it over, then try again.",
-                async () => {
-                  console.log(
-                    " [Action] User acknowledged machine error. Clearing and restarting...",
-                  );
-                  await sendMachineCommand("CLEAR_ERROR");
-                  setHasBeenInterrupted(true);
-                  setCurrentStep("INSTRUCT_GRINDER");
-                },
+                "The machine reported a problem. Use Hardware Testing to check the parts, then tap Machine Fixed to clear the error and brew again.",
+                <View style={styles.buttonStack}>
+                  <GradientButton
+                    label="Machine Fixed"
+                    onPress={async () => {
+                      console.log(
+                        " [Action] User marked the machine fixed. Clearing the error...",
+                      );
+                      await sendMachineCommand("CLEAR_ERROR");
+                      setHasBeenInterrupted(true);
+                      setCurrentStep("INSTRUCT_GRINDER");
+                    }}
+                  />
+                  <TouchableOpacity
+                    style={[styles.secondaryBtn, { borderColor: pop }]}
+                    onPress={() => router.push("/hardware-test")}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: pop }]}>
+                      Hardware Testing
+                    </Text>
+                  </TouchableOpacity>
+                </View>,
+                true,
               )}
 
             {currentStep === "DONE" &&
@@ -545,21 +608,27 @@ export default function ActiveBrewScreen() {
                   style={styles.lottie}
                 />,
                 "Enjoy your Coffee!",
-                null,
-                <View style={styles.buttonRow}>
-                  <TouchableOpacity
-                    style={[styles.secondaryBtn, { borderColor: pop }]}
-                    onPress={handleQA}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={[styles.secondaryBtnText, { color: pop }]}>
-                      Rate it
-                    </Text>
-                  </TouchableOpacity>
-                  <View style={{ flex: 1 }}>
+                isLearningBrew
+                  ? "Tell us how it tasted - your answers fine-tune the setpoints for your next cup."
+                  : "Brewed with your saved setpoints.",
+                isLearningBrew ? (
+                  <View style={styles.buttonStack}>
+                    <GradientButton label="Rate & Improve" onPress={handleQA} />
+                    <TouchableOpacity
+                      style={[styles.secondaryBtn, { borderColor: pop }]}
+                      onPress={handleFinish}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: pop }]}>
+                        Skip for now
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.buttonStack}>
                     <GradientButton label="Finish" onPress={handleFinish} />
                   </View>
-                </View>,
+                ),
               )}
           </>
         )}
@@ -638,6 +707,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     width: "100%",
+    marginTop: 18,
+  },
+  buttonStack: {
+    width: "100%",
+    gap: 12,
     marginTop: 18,
   },
   secondaryBtn: {

@@ -105,22 +105,57 @@ export async function sendMachineCommand(command: string) {
 }
 
 // Sends the learned brew settings to the machine as a JSON command, ahead of
-// START_GRIND. There's no hardware for grind coarseness yet (see the
-// handoff doc), so grindSize is intentionally not sent - only what the real
-// machine can actually act on: bean weight, water temp and water volume.
+// START_GRIND. The machine has no grind-size hardware, so grindSize is not sent.
+// Only bean weight, water temperature and water volume are sent.
 // Temp is converted F->C because PourProfile.targetTemp is Fahrenheit but
 // the firmware's RecipeData.TargetWaterTemp is Celsius.
-export async function sendRecipeToMachine(recipe: {
-  targetTemp: number;
-  coffeeWeight: number;
-  waterVolume: number;
-}) {
+export async function sendRecipeToMachine(
+  recipe: {
+    targetTemp: number;
+    coffeeWeight: number;
+    waterVolume: number;
+  },
+  // "learn" = Brew My Perfect Cup, "setpoints" = recipe card. Only used for
+  // the machine's Serial Monitor log - the brew itself is the same.
+  mode: "learn" | "setpoints" = "setpoints",
+) {
   const tempC = Math.round(((recipe.targetTemp - 32) * 5) / 9);
   const payload = JSON.stringify({
     cmd: "SET_RECIPE",
     tempC,
     beanWeight: Math.round(recipe.coffeeWeight),
     waterWeight: Math.round(recipe.waterVolume),
+    mode,
+  });
+  return sendMachineCommand(payload);
+}
+
+// After the Q&A, tells the machine what the learning algorithm changed so
+// it shows up in the Serial Monitor. Log only - the new setpoints are still
+// sent with SET_RECIPE at the start of the next brew. Short keys keep the
+// BLE write small.
+export async function sendLearnResultToMachine(
+  rating: number,
+  strength: string,
+  before: { targetTemp: number; grindSize: number; coffeeWeight: number },
+  after: {
+    targetTemp: number;
+    grindSize: number;
+    coffeeWeight: number;
+    waterVolume: number;
+  },
+) {
+  const payload = JSON.stringify({
+    cmd: "LEARN_RESULT",
+    r: rating,
+    s: strength,
+    t0: before.targetTemp,
+    t1: after.targetTemp,
+    g0: before.grindSize,
+    g1: after.grindSize,
+    b0: before.coffeeWeight,
+    b1: after.coffeeWeight,
+    w: after.waterVolume,
   });
   return sendMachineCommand(payload);
 }
