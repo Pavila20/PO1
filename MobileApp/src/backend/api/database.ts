@@ -11,12 +11,12 @@ import {
 import "react-native-get-random-values";
 import { v4 as uuidv4 } from "uuid";
 import { BrewRating, PourProfile } from "../../models/types";
-import { getSessionToken, getSessionUser } from "../auth/session"; // We need the user's JWT token
+import { getSessionToken, getSessionUser } from "../auth/session";
 
-// ⚠️ IMPORTANT: Replace these with your actual AWS details!
-const REGION = "us-east-2"; // Or your specific region
-const IDENTITY_POOL_ID = "us-east-2:5a926248-5ae6-4275-8548-58335d22403b"; // Get this from your Cognito Identity Pool page
-const USER_POOL_ID = "us-east-2_CnG8VLtPr"; // Get this from your Cognito User Pool page
+// AWS Cognito configuration
+const REGION = "us-east-2";
+const IDENTITY_POOL_ID = "us-east-2:5a926248-5ae6-4275-8548-58335d22403b";
+const USER_POOL_ID = "us-east-2_CnG8VLtPr";
 
 // Helper to initialize an authenticated DynamoDB Client dynamically
 const getDynamoClient = async () => {
@@ -56,16 +56,16 @@ export const savePourProfile = async (profile: any) => {
 
   let finalProfileId = profile.profileId ? profile.profileId : uuidv4();
 
-  // Keep our namespace fix from earlier
+  // Prefix the profile ID with the userId so IDs are unique per user
   if (profile.userId && !finalProfileId.startsWith(profile.userId)) {
     finalProfileId = `${profile.userId}_${finalProfileId}`;
   }
 
-  // 3. Add the userEmail to the object we save to DynamoDB
+  // 3. Store the user's email with the profile
   const newProfile: PourProfile = {
     ...profile,
     profileId: finalProfileId,
-    userEmail: email, // <-- THIS SAVES THE EMAIL TO YOUR DB
+    userEmail: email,
     createdAt: profile.createdAt ? profile.createdAt : new Date().toISOString(),
   };
 
@@ -118,7 +118,7 @@ export const saveBrewRating = async (
   const newRating: BrewRating = {
     ...ratingData,
     ratingId: uuidv4(),
-    userEmail: email, // <-- THIS SAVES THE EMAIL TO YOUR DB
+    userEmail: email,
     timestamp: new Date().toISOString(),
   };
 
@@ -133,7 +133,7 @@ export const saveBrewRating = async (
 export const getUserRecentBrews = async (userId: string) => {
   const docClient = await getDynamoClient();
 
-  // We use ScanCommand so we don't need a custom index in AWS
+  // ScanCommand with a userId filter (no extra index needed)
   const command = new ScanCommand({
     TableName: RATINGS_TABLE,
     FilterExpression: "userId = :userId",

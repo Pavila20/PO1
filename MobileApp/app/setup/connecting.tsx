@@ -21,7 +21,7 @@ export default function SetupConnecting() {
     const status = await getMachineStatus();
 
     if (status !== null) {
-      // Connection successful!
+      // Connected
       router.push("/setup/success");
     } else {
       // Connection failed

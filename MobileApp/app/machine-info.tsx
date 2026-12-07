@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../context/ThemeContext";
 import { getMachineStatus } from "../src/backend/api/machine";
+import { formatTempC } from "../src/utils/temperature";
 import BeanBackground from "../src/components/BeanBackground";
 import { CoffeeCupIcon, MachineIcon } from "../src/components/icons/CoffeeIcons";
 import {
@@ -75,7 +76,7 @@ export default function MachineInfoScreen() {
         // 3. Time in Use (Calculate days since first app use/install)
         let installDateStr = await AsyncStorage.getItem("stats_install_date");
         if (!installDateStr) {
-          // If it doesn't exist, we set today as the install date
+          // First visit: record today as the install date
           installDateStr = Date.now().toString();
           await AsyncStorage.setItem("stats_install_date", installDateStr);
         }
@@ -208,7 +209,9 @@ export default function MachineInfoScreen() {
                 </View>
                 <View style={styles.taskText}>
                   <Text style={[styles.taskTitle, { color: colors.text }]}>
-                    {machineData?.boilerTemp ?? "--"}°F
+                    {machineData?.boilerTemp != null
+                      ? formatTempC(machineData.boilerTemp)
+                      : "--°C"}
                   </Text>
                   <Text style={[styles.taskSubtitle, { color: colors.subtext }]}>
                     water temp

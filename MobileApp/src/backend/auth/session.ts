@@ -1,11 +1,16 @@
 // src/auth/session.ts
 
+import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { jwtDecode } from "jwt-decode";
 import { refreshSession } from "./emailPassword";
 const KEY_ID = "id_token";
 const KEY_ACCESS = "access_token";
 const KEY_REFRESH = "refresh_token";
+// Many screens can call getSessionToken() around the same time (polling,
+// parallel loads) - this keeps an expired session from firing router.replace()
+// more than once.
+let alreadyRedirectedToLogin = false;
 
 export type SessionUser = {
   email?: string;
@@ -57,10 +62,16 @@ export async function getSessionToken(): Promise<string | null> {
   } catch (error) {
     console.error("Failed to decode or refresh token:", error);
     // If the refresh token is also expired (usually after 30 days) or revoked,
-    // automatically clear out the local storage so the user is forced to log in again.
+    // clear local storage and send the user back to login instead of leaving
+    // them stuck on a screen whose data silently fails to load.
     await signOutLocal();
+    if (!alreadyRedirectedToLogin) {
+      alreadyRedirectedToLogin = true;
+      router.replace("/");
+    }
     return null;
   }
 
+  alreadyRedirectedToLogin = false;
   return idToken;
 }

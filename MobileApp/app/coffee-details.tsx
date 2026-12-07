@@ -23,6 +23,7 @@ import { useTheme } from "../context/ThemeContext";
 import BeanBackground from "../src/components/BeanBackground";
 import { GradientButton } from "../src/components/auth/AuthControls";
 import RecipeIcon from "../src/components/icons/RecipeIcon";
+import { deletePourProfile } from "../src/backend/api/database";
 import ScreenShell from "../src/components/ScreenShell";
 import {
   Accent,
@@ -59,7 +60,7 @@ const tutorialData = [
   {
     id: "3",
     title: "Step 3: Add Water",
-    desc: "Your perfect cup of coffee is ready. Sip, relax, and enjoy the moment.",
+    desc: "Tap Continue to Brew in the app. The machine fills, heats, and pours the water over your grounds automatically.",
     image: require("../assets/images/Step-3-Enjoy-your-coffee.png"),
   },
   {
@@ -154,7 +155,8 @@ export default function CoffeeDetailsScreen() {
   const router = useRouter();
   const { colors, theme } = useTheme();
 
-  const { name, strength, isCustom, recipeId } = useLocalSearchParams();
+  // mode: "learn" (Brew My Perfect Cup - Q&A after) or "setpoints" (recipe card)
+  const { name, strength, isCustom, recipeId, mode } = useLocalSearchParams();
   const coffeeName = (name as string) || "Light Coffee";
 
   const isDark = theme === "dark";
@@ -176,7 +178,7 @@ export default function CoffeeDetailsScreen() {
   const [bitterness, setBitterness] = useState<BitternessLevel>("Medium");
   const [prefNumber, setPrefNumber] = useState<number>(8); // Default
 
-  // --- Pull the 1-20 number dynamically! ---
+  // Load the saved taste level (1-15)
   useFocusEffect(
     useCallback(() => {
       const loadBitterness = async () => {
@@ -239,6 +241,7 @@ export default function CoffeeDetailsScreen() {
         strength: strength as string,
         isCustom: isCustom as string,
         recipeId: recipeId as string,
+        mode: (mode as string) || "setpoints",
       },
     });
   };
@@ -274,16 +277,13 @@ export default function CoffeeDetailsScreen() {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
-            const existingStr = await AsyncStorage.getItem("user_recipes");
-            if (existingStr) {
-              const recipes = JSON.parse(existingStr);
-              const updated = recipes.filter((r: any) => r.id !== recipeId);
-              await AsyncStorage.setItem(
-                "user_recipes",
-                JSON.stringify(updated),
-              );
+            // Same cloud delete as swiping the card on Home
+            try {
+              if (recipeId) await deletePourProfile(recipeId as string);
+              router.replace("/(tabs)/home");
+            } catch (e) {
+              Alert.alert("Error", "Could not delete recipe from cloud.");
             }
-            router.back();
           },
         },
       ],
@@ -438,9 +438,9 @@ export default function CoffeeDetailsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               Coffee Information
             </Text>
-            {/* Show the actual 1-20 number here! */}
+            {/* Taste number from the Taste screen slider (1-15) */}
             <Text style={[styles.bitternessTitle, { color: pop }]}>
-              Bitterness Level: {prefNumber}/20
+              Taste Level: {prefNumber}/15
             </Text>
           </MotiView>
 
